@@ -1,0 +1,172 @@
+#!usr/bin/env python3
+
+import argparse
+import boto3
+import json
+import os
+import pymysql
+import shutil
+import subprocess
+import time
+
+
+def parse_command_line_arguments():
+    """ Parses the arguments passed in the command line for use in the script.
+
+    There are no arguments passed to the function, since they are directly fetched from the arguments provided while
+    starting the script in command line.
+
+    Returns the parsed argument as a Namespace.
+    """
+    try:
+        # Parse the command line arguments
+        parser = argparse.ArgumentParser()
+        parser.add_argument('-u', '--username', required=True, type=str, help="Username of the MySQL server.")
+        parser.add_argument('-p', '--password', required=True, type=str, help="Password for the MySQL username.")
+        parser.add_argument('-i', '--interval', default="Daily", type=str, help="The value for the interval tag that needs to be added to the backup file in the S3 bucket.")
+        parser.add_argument('-e', '--environment', default="development", type=str, help="The name of the environment to take the backup from.")
+        return parser.parse_args()
+    except argparse.ArgumentError as error:
+        print('{} cannot be null!'.format(error))
+    except argparse.ArgumentTypeError as error:
+        print(error)
+
+
+def fetch_environment_variables(config_file_name, environment):
+    try:
+        with open(config_file_name) as config_file:
+            configuration = json.loads(config_file.read())
+            return configuration[environment]
+    except NameError as error:
+        print("Unknown configuration {}. Should either of development, rc_uat, as_prod".format(error))
+
+
+def create_new_directory(name):
+    try:
+        if os.stat(name):
+            print('Directory "' + name + '" already exists')
+    except:
+        os.mkdir(name)
+        print('Directory "' + name + '" created successfully')
+
+
+def fetch_all_db_names():
+    args = parse_command_line_arguments()
+    try:
+        connection = pymysql.connect(host=config["host"], port=int(config["port"]), user=args.username,
+                                     password=args.password, db='rc_item_retail_db')
+        all_db_names_query = "SHOW DATABASES LIKE 'rc_%_db'"
+        with connection.cursor() as cursor:
+            cursor.execute(all_db_names_query)
+            result = cursor.fetchall()
+            connection.commit()
+        all_db_names = [i[0] for i in result]
+        return all_db_names
+    except Exception as e:
+        print("Exception occurred while fetching databases: {}".format(e))
+    finally:
+        connection.close()
+
+
+def backup_dbs(backup_path):
+    try:
+        print("Starting database backup...")
+        all_dbs = fetch_all_db_names()
+
+        # Backup all DBs
+        for db_name in all_dbs:
+            dump_cmd = 'mysqldump -u' + args.username + ' -p' + args.password + ' --routines ' + db_name + ' > ' \
+                       + backup_path + '/rc-as-' + db_name + '-' + str(time.strftime('%d-%m-%Y')) + '.sql'
+
+            # Start database backup
+            print(db_name + ' backup in progress...')
+            exec_cmd = subprocess.Popen([dump_cmd], shell=True)
+            result = exec_cmd.communicate()
+
+            # Check the status of the backup command
+            if exec_cmd.returncode == 0:
+                print('Backup complete: ' + db_name)
+            else:
+                print('Error occurred during backup of "' + db_name + '"')
+                print(exec_cmd)
+            print('--------------------------------------------------------')
+    except Exception as exception:
+        print('----->')
+        print('Exception occurred:{}'.format(exception))
+        print('<----- \n')
+
+
+def compress_backup(file_name, base_path):
+    print('Compressing the database backup...')
+    print(base_path)
+    print(shutil.make_archive(base_name=base_path + '/' + file_name, format='zip', root_dir=str(base_path + '/'),       base_dir=file_name))
+    
+
+
+class ObjectTaggingException(BaseException):
+    pass
+
+
+def upload_backup_to_s3(file_path, bucket, s3_folder_name):
+    s3_client = boto3.client('s3')
+    key = s3_folder_name + '/' + 'rc-as-' + str(time.strftime('%d-%m-%Y')) + '.zip'
+    try:
+        response = s3_client.upload_file(file_path, bucket, key)
+        print('Backup file successfully uploaded to S3 bucket: {}'.format(bucket))
+        print('--------------------------------------------------------')
+        result = s3_client.put_object_tagging(Bucket=bucket, Key=key,
+                                              Tagging={
+                                                  'TagSet': [
+                                                      {
+                                                          'Key': 'interval',
+                                                          'Value': args.interval
+                                                      },
+                                                      {
+                                                          'Key': 'type',
+                                                          'Value': config['type']
+                                                      },
+                                                      {
+                                                          'Key': 'customer',
+                                                          'Value': config['customer']
+                                                      }
+                                                  ]
+                                              }
+                                            )
+        if result:
+            print("Tags added to S3 key {}".format(key))
+        else:
+            raise ObjectTaggingException
+    except ObjectTaggingException as error:
+        print('Error while adding tags to the key {}'.format(key))    
+    except BaseException as error:
+        print('Error occurred while uploading file to S3 bucket {}'.format(error))
+    
+
+
+# Setting backup path and folder name for each day
+args = parse_command_line_arguments()
+config = fetch_environment_variables('/rc/source/python_workers/rc.database.backup/configuration.json', args.environment)
+
+backup_dir_path = str(config['backup_path']) + str(config['backup_directory_name'])
+monthly_path = backup_dir_path + '/' + time.strftime('%B-%Y').lower()
+daily_path = monthly_path + '/' + 'rc-as-' + str(time.strftime('%d-%m-%Y'))
+
+print('--------------------------------------------------------')
+create_new_directory(backup_dir_path)
+
+print('--------------------------------------------------------')
+create_new_directory(monthly_path)
+
+print('--------------------------------------------------------')
+create_new_directory(daily_path)
+
+print('--------------------------------------------------------')
+backup_dbs(daily_path)
+
+print('--------------------------------------------------------')
+compress_backup('rc-as-' + str(time.strftime('%d-%m-%Y')), monthly_path)
+
+print('--------------------------------------------------------')
+upload_backup_to_s3(daily_path + '.zip', config["s3_bucket"], config["s3_folder"])
+
+print('--------------------------------------------------------')
