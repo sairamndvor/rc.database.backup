@@ -1,0 +1,24 @@
+{
+    "development":{
+      "host": "http://10.60.7.42",
+      "port": 3306,
+      "backup_directory_name": "database_backup",
+      "backup_path": "./"
+    },
+    "rc_uat": {
+      "host": "https://uat.api.retailcalculus.com",
+      "port": 4404,
+      "backup_path": "./"
+    },
+    "as_prod": {
+      "host": "api.americansale.retailcalculus.com",
+      "port": 4404,
+      "source_path": "/rc/source/python_workers/rc.database.backup/",
+      "backup_path": "/rc/backups/",
+      "backup_directory_name": "database_backup",
+      "s3_bucket": "americansale-database-backup-hot",
+      "s3_folder": "americansale.database.backup",
+      "type": "RC DB Backup",
+      "customer": "American Sale"
+    }
+  }
