@@ -8,6 +8,7 @@ import pymysql
 import shutil
 import subprocess
 import time
+import datetime
 
 
 def parse_command_line_arguments():
@@ -23,8 +24,11 @@ def parse_command_line_arguments():
         parser = argparse.ArgumentParser()
         parser.add_argument('-u', '--username', required=True, type=str, help="Username of the MySQL server.")
         parser.add_argument('-p', '--password', required=True, type=str, help="Password for the MySQL username.")
-        parser.add_argument('-i', '--interval', default="Daily", type=str, help="The value for the interval tag that needs to be added to the backup file in the S3 bucket.")
-        parser.add_argument('-e', '--environment', default="development", type=str, help="The name of the environment to take the backup from.")
+        parser.add_argument('-i', '--interval', default="Daily", type=str,
+                            help="The value for the interval tag that needs to be added to the backup file in the \
+                            S3 bucket.")
+        parser.add_argument('-e', '--environment', default="development", type=str,
+                            help="The name of the environment to take the backup from.")
         return parser.parse_args()
     except argparse.ArgumentError as error:
         print('{} cannot be null!'.format(error))
@@ -99,8 +103,8 @@ def backup_dbs(backup_path):
 def compress_backup(file_name, base_path):
     print('Compressing the database backup...')
     print(base_path)
-    print(shutil.make_archive(base_name=base_path + '/' + file_name, format='zip', root_dir=str(base_path + '/'),       base_dir=file_name))
-    
+    print(shutil.make_archive(base_name=base_path + '/' + file_name, format='zip', root_dir=str(base_path + '/'),
+                              base_dir=file_name))
 
 
 class ObjectTaggingException(BaseException):
@@ -131,21 +135,54 @@ def upload_backup_to_s3(file_path, bucket, s3_folder_name):
                                                       }
                                                   ]
                                               }
-                                            )
+                                              )
         if result:
             print("Tags added to S3 key {}".format(key))
         else:
             raise ObjectTaggingException
     except ObjectTaggingException as error:
-        print('Error while adding tags to the key {}'.format(key))    
+        print('Error while adding tags to the key {}'.format(key))
     except BaseException as error:
         print('Error occurred while uploading file to S3 bucket {}'.format(error))
-    
+
+
+def remove_old_backup_files(directory):
+    # TODO Move the variable max_days_to_keep to the configuration file for better maintenance.
+    # Configuring the backups to be held for 2 weeks
+    max_days_to_keep = 14
+
+    try:
+        for item in os.listdir(directory):
+            target_object = directory + '/' + item
+
+            # Extract the last modified time from the file's metadata and determine the age
+            last_modified = os.stat(target_object).st_mtime
+
+            age_of_object_since_epoch = datetime.timedelta(seconds=last_modified).days
+            total_days_since_epoch = datetime.timedelta(seconds=time.time()).days
+
+            age = total_days_since_epoch - age_of_object_since_epoch
+
+            # Based on the age and object type (file or directory), execute the appropriate remove command.
+            if age > max_days_to_keep:
+                if os.path.isfile(target_object):
+                    os.remove(target_object)
+                    print('File "' + item + '" deleted!')
+                elif os.path.isdir(target_object):
+                    shutil.rmtree(target_object)
+                    print('Directory "' + item + '" deleted!')
+    except FileNotFoundError as unknown_object:
+        print('Given object does not exists - {}'.format(unknown_object))
+    except PermissionError as object_name:
+        print('Permission denied to access/remove the object - {}'.format(object_name))
+    except BaseException as error:
+        print('An error occurred while removing old backups - {}'.format(error))
 
 
 # Setting backup path and folder name for each day
 args = parse_command_line_arguments()
-config = fetch_environment_variables('/rc/source/python_workers/rc.database.backup/configuration.json', args.environment)
+config = fetch_environment_variables('/rc/source/python_workers/rc.database.backup/configuration.json',
+                                     args.environment)
 
 backup_dir_path = str(config['backup_path']) + str(config['backup_directory_name'])
 monthly_path = backup_dir_path + '/' + time.strftime('%B-%Y').lower()
@@ -168,5 +205,8 @@ compress_backup('rc-as-' + str(time.strftime('%d-%m-%Y')), monthly_path)
 
 print('--------------------------------------------------------')
 upload_backup_to_s3(daily_path + '.zip', config["s3_bucket"], config["s3_folder"])
+
+print('--------------------------------------------------------')
+remove_old_backup_files(monthly_path)
 
 print('--------------------------------------------------------')
