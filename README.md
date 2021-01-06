@@ -1,10 +1,11 @@
 # RC Database Backup Script
 
-Python script to backup the MySQL database, zip it and upload to a specified s3 bucket. 
+Python script to back up the MySQL database, zip it and upload to a specified s3 bucket. 
 This is tested and confirmed to work with Python 3.6 and above.
 
 ### Pre-requisites:
 * Operating System: Linux
+* Python version: 3.x
 * zip linux utility needs to be installed
 
 ### Install dependent libraries
@@ -15,7 +16,7 @@ The script uses the following external libraries to achieve the objective.
 
 They can be installed using the following command:
 
-> pip3 install -r requirements
+> pip3 install -r requirements.txt
 
 **Note:** The command needs to be run from within the project directory.
 
