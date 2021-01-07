@@ -119,8 +119,9 @@ def upload_backup_to_s3(file_path, bucket, s3_folder_name, backup_path):
         print('Backup file successfully uploaded to S3 bucket: {}'.format(bucket))
         print('--------------------------------------------------------')
         print('Deleting backup from the server...')
-        print('--------------------------------------------------------')
         remove_backup_file(backup_path)
+        print('--------------------------------------------------------')
+
         result = s3_client.put_object_tagging(Bucket=bucket, Key=key,
                                               Tagging={
                                                   'TagSet': [
