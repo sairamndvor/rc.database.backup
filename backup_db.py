@@ -112,6 +112,17 @@ class ObjectTaggingException(BaseException):
 
 
 def upload_backup_to_s3(file_path, bucket, s3_folder_name, backup_path):
+    """
+    Upload the file to the s3 bucket, add relevant tags and delete the backup file from the EC2 instance / server.
+
+    :param file_path        :   Absolute path of the file to be uploaded to S3
+    :param bucket           :   S3 bucket name
+    :param s3_folder_name   :   Name of the folder within the S3 bucket where the file needs to be uploaded.
+                                Even though S3 does not support folder structures, this will help in having
+                                a logical hierarchy.
+    :param backup_path      :   Parent path of the backup file that needs to be deleted.
+
+    """
     s3_client = boto3.client('s3')
     key = s3_folder_name + '/' + 'rc-as-' + str(time.strftime('%d-%m-%Y')) + '.zip'
     try:
