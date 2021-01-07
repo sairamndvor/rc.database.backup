@@ -111,13 +111,16 @@ class ObjectTaggingException(BaseException):
     pass
 
 
-def upload_backup_to_s3(file_path, bucket, s3_folder_name):
+def upload_backup_to_s3(file_path, bucket, s3_folder_name, backup_path):
     s3_client = boto3.client('s3')
     key = s3_folder_name + '/' + 'rc-as-' + str(time.strftime('%d-%m-%Y')) + '.zip'
     try:
         response = s3_client.upload_file(file_path, bucket, key)
         print('Backup file successfully uploaded to S3 bucket: {}'.format(bucket))
         print('--------------------------------------------------------')
+        print('Deleting backup from the server...')
+        print('--------------------------------------------------------')
+        remove_backup_file(backup_path)
         result = s3_client.put_object_tagging(Bucket=bucket, Key=key,
                                               Tagging={
                                                   'TagSet': [
@@ -146,31 +149,15 @@ def upload_backup_to_s3(file_path, bucket, s3_folder_name):
         print('Error occurred while uploading file to S3 bucket {}'.format(error))
 
 
-def remove_old_backup_files(directory):
-    # TODO Move the variable max_days_to_keep to the configuration file for better maintenance.
-    # Configuring the backups to be held for 2 weeks
-    max_days_to_keep = 14
+def remove_backup_file(backup_path: str):
+    """ Removes the directory identified by the backup_path variable.
+
+    :param backup_path: The absolute path to the directory that needs to be removed/deleted.
+    """
 
     try:
-        for item in os.listdir(directory):
-            target_object = directory + '/' + item
-
-            # Extract the last modified time from the file's metadata and determine the age
-            last_modified = os.stat(target_object).st_mtime
-
-            age_of_object_since_epoch = datetime.timedelta(seconds=last_modified).days
-            total_days_since_epoch = datetime.timedelta(seconds=time.time()).days
-
-            age = total_days_since_epoch - age_of_object_since_epoch
-
-            # Based on the age and object type (file or directory), execute the appropriate remove command.
-            if age > max_days_to_keep:
-                if os.path.isfile(target_object):
-                    os.remove(target_object)
-                    print('File "' + item + '" deleted!')
-                elif os.path.isdir(target_object):
-                    shutil.rmtree(target_object)
-                    print('Directory "' + item + '" deleted!')
+        if shutil.rmtree(backup_path) is None:
+            print('Backup file deleted from server successfully.')
     except FileNotFoundError as unknown_object:
         print('Given object does not exists - {}'.format(unknown_object))
     except PermissionError as object_name:
@@ -204,9 +191,6 @@ print('--------------------------------------------------------')
 compress_backup('rc-as-' + str(time.strftime('%d-%m-%Y')), monthly_path)
 
 print('--------------------------------------------------------')
-upload_backup_to_s3(daily_path + '.zip', config["s3_bucket"], config["s3_folder"])
-
-print('--------------------------------------------------------')
-remove_old_backup_files(monthly_path)
+upload_backup_to_s3(daily_path + '.zip', config["s3_bucket"], config["s3_folder"], monthly_path)
 
 print('--------------------------------------------------------')
