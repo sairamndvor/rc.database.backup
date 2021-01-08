@@ -205,6 +205,6 @@ print('--------------------------------------------------------')
 compress_backup('rc-as-' + str(time.strftime('%d-%m-%Y')), monthly_path)
 
 print('--------------------------------------------------------')
-upload_backup_to_s3(daily_path + '.zip', config["s3_bucket"], config["s3_folder"], monthly_path)
+upload_backup_to_s3(daily_path + '.zip', config["s3_bucket"], s3_folder, monthly_path)
 
 print('--------------------------------------------------------')
