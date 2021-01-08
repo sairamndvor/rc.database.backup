@@ -129,7 +129,7 @@ def upload_backup_to_s3(file_path, bucket, s3_folder_name, backup_path):
     key = s3_folder_name + '/' + 'rc-as-' + str(time.strftime('%d-%m-%Y')) + '.zip'
     try:
         response = s3_client.upload_file(file_path, bucket, key)
-        print('Backup file successfully uploaded to S3 bucket: {}'.format(bucket))
+        print('Backup file successfully uploaded to S3 bucket: {}.'.format(bucket))
         print('--------------------------------------------------------')
         print('Deleting backup from the server...')
         remove_backup_file(backup_path)
@@ -154,13 +154,13 @@ def upload_backup_to_s3(file_path, bucket, s3_folder_name, backup_path):
                                               }
                                               )
         if result:
-            print("Tags added to S3 key {}".format(key))
+            print("Tags added to S3 key {}.".format(key))
         else:
             raise ObjectTaggingException
     except ObjectTaggingException as error:
-        print('Error while adding tags to the key {}'.format(key))
+        print('Error while adding tags to the key {}.'.format(key))
     except BaseException as error:
-        print('Error occurred while uploading file to S3 bucket {}'.format(error))
+        print('Error occurred while uploading file to S3 bucket {}.'.format(error))
 
 
 def remove_backup_file(backup_path: str):
