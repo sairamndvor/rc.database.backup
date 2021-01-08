@@ -8,7 +8,6 @@ import pymysql
 import shutil
 import subprocess
 import time
-import datetime
 
 
 def parse_command_line_arguments():
@@ -29,6 +28,9 @@ def parse_command_line_arguments():
                             S3 bucket.")
         parser.add_argument('-e', '--environment', default="development", type=str,
                             help="The name of the environment to take the backup from.")
+        parser.add_argument('-c', '--config_file_path', default='./configuration.json', type=str, help="Path to the\
+                            configuration file. Default path is ./configuration.json. While running the script using \
+                            cronjob make sure to mention the absolute path to the configuration file")
         return parser.parse_args()
     except argparse.ArgumentError as error:
         print('{} cannot be null!'.format(error))
@@ -180,12 +182,12 @@ def remove_backup_file(backup_path: str):
 
 # Setting backup path and folder name for each day
 args = parse_command_line_arguments()
-config = fetch_environment_variables('/rc/source/python_workers/rc.database.backup/configuration.json',
-                                     args.environment)
+config = fetch_environment_variables(args.config_file_path, args.environment)
 
 backup_dir_path = str(config['backup_path']) + str(config['backup_directory_name'])
 monthly_path = backup_dir_path + '/' + time.strftime('%B-%Y').lower()
 daily_path = monthly_path + '/' + 'rc-as-' + str(time.strftime('%d-%m-%Y'))
+s3_folder = time.strftime('%Y') + '/' + time.strftime('%m')
 
 print('--------------------------------------------------------')
 create_new_directory(backup_dir_path)
