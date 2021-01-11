@@ -116,7 +116,7 @@ class ObjectTaggingException(BaseException):
     pass
 
 
-def upload_backup_to_s3(file_path, bucket, s3_folder_name, backup_path):
+def upload_backup_to_s3(file_path, bucket, s3_folder_name):
     """
     Upload the file to the s3 bucket and add relevant tags to the object.
 
