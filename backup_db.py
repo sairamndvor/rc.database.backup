@@ -28,8 +28,8 @@ def parse_command_line_arguments():
                             S3 bucket.")
         parser.add_argument('-e', '--environment', default="development", type=str,
                             help="The name of the environment to take the backup from.")
-        parser.add_argument('-c', '--config_file_path', default='./configuration.json', type=str, help="Path to the\
-                            configuration file. Default path is ./configuration.json. While running the script using \
+        parser.add_argument('-c', '--config_file_path', default='./config/configuration.json', type=str, help="Path to the\
+                            configuration file. Default path is ./config/configuration.json. While running the script using \
                             cronjob make sure to mention the absolute path to the configuration file")
         return parser.parse_args()
     except argparse.ArgumentError as error:
