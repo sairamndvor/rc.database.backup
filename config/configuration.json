@@ -16,8 +16,7 @@
       "source_path": "/rc/source/python_workers/rc.database.backup/",
       "backup_path": "/rc/backups/",
       "backup_directory_name": "database_backup",
-      "s3_bucket": "americansale-database-backup-hot",
-      "s3_folder": "americansale.database.backup",
+      "s3_bucket": "americansale-database-backup",
       "type": "RC DB Backup",
       "customer": "American Sale"
     }
