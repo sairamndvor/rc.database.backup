@@ -1,14 +1,20 @@
 #!usr/bin/env python3
 
+
 import argparse
-import boto3
 import datetime
 import json
 import os
-import pymysql
 import shutil
 import subprocess
 import time
+
+import boto3
+import pymysql
+
+import fluentd_logger
+
+LOGGER_TAG = 'rc.database.backup'
 
 
 def parse_command_line_arguments():
@@ -19,6 +25,7 @@ def parse_command_line_arguments():
 
     Returns the parsed argument as a Namespace.
     """
+    action = parse_command_line_arguments.__name__
     try:
         # Parse the command line arguments
         parser = argparse.ArgumentParser()
@@ -36,34 +43,37 @@ def parse_command_line_arguments():
                             in the server")
         return parser.parse_args()
     except argparse.ArgumentError as error:
-        print('{} cannot be null!'.format(error))
+        fluentd_logger.log_to_fluentd(action, LOGGER_TAG, 'error', error='{} cannot be null!'.format(error))
     except argparse.ArgumentTypeError as error:
-        print(error)
+        fluentd_logger.log_to_fluentd(action, LOGGER_TAG, 'error', error=error)
 
 
 def fetch_environment_variables(config_file_name, environment):
+    action = fetch_all_db_names.__name__
     try:
         with open(config_file_name) as config_file:
             configuration = json.loads(config_file.read())
             return configuration[environment]
     except NameError as error:
-        print("Unknown configuration {}. Should either of development, rc_uat, as_prod".format(error))
+        fluentd_logger.log_to_fluentd(action, LOGGER_TAG, 'error',
+                                      error='Unknown configuration {}. '
+                                            'Should be either of development, rc_uat or as_prod'.format(error))
 
 
 def create_new_directory(name):
     try:
         if os.stat(name):
             print('Directory "' + name + '" already exists')
-    except:
+    except FileNotFoundError:
         os.mkdir(name)
         print('Directory "' + name + '" created successfully')
 
 
 def fetch_all_db_names():
-    args = parse_command_line_arguments()
+    action = fetch_all_db_names.__name__
+    connection = pymysql.connect(host=config["host"], port=int(config["port"]), user=args.username,
+                                 password=args.password, db='rc_item_retail_db')
     try:
-        connection = pymysql.connect(host=config["host"], port=int(config["port"]), user=args.username,
-                                     password=args.password, db='rc_item_retail_db')
         all_db_names_query = "SHOW DATABASES LIKE 'rc_%_db'"
         with connection.cursor() as cursor:
             cursor.execute(all_db_names_query)
@@ -71,13 +81,15 @@ def fetch_all_db_names():
             connection.commit()
         all_db_names = [i[0] for i in result]
         return all_db_names
-    except Exception as e:
-        print("Exception occurred while fetching databases: {}".format(e))
+    except Exception as error:
+        fluentd_logger.log_to_fluentd(action, LOGGER_TAG, 'error',
+                                      error='Exception occurred while fetching databases: {}'.format(error))
     finally:
         connection.close()
 
 
 def backup_dbs(backup_path):
+    action = backup_dbs.__name__
     try:
         print("Starting database backup...")
         all_dbs = fetch_all_db_names()
@@ -90,26 +102,30 @@ def backup_dbs(backup_path):
             # Start database backup
             print(db_name + ' backup in progress...')
             exec_cmd = subprocess.Popen([dump_cmd], shell=True)
-            result = exec_cmd.communicate()
+            exec_cmd.communicate()
 
             # Check the status of the backup command
             if exec_cmd.returncode == 0:
                 print('Backup complete: ' + db_name)
             else:
-                print('Error occurred during backup of "' + db_name + '"')
-                print(exec_cmd)
+                fluentd_logger.log_to_fluentd(action, LOGGER_TAG, 'error',
+                                              error='Error occurred during backup of {0}. Command: {1}'
+                                              .format(db_name, exec_cmd))
             print('--------------------------------------------------------')
     except Exception as exception:
-        print('----->')
-        print('Exception occurred:{}'.format(exception))
-        print('<----- \n')
+        fluentd_logger.log_to_fluentd(action, LOGGER_TAG, 'error', error='Exception occurred:{}'.format(exception))
 
 
 def compress_backup(file_name, base_path):
-    print('Compressing the database backup...')
-    print(base_path)
-    print(shutil.make_archive(base_name=base_path + '/' + file_name, format='zip', root_dir=str(base_path + '/'),
-                              base_dir=file_name))
+    action = compress_backup.__name__
+    try:
+        print('Compressing the database backup...')
+        print(base_path)
+        print(shutil.make_archive(base_name=base_path + '/' + file_name, format='zip', root_dir=str(base_path + '/'),
+                                  base_dir=file_name))
+    except FileNotFoundError:
+        fluentd_logger.log_to_fluentd(action, LOGGER_TAG, 'error',
+                                      error='File {0}/{1} not found'.format(base_path, file_name))
 
 
 class ObjectTaggingException(BaseException):
@@ -125,13 +141,12 @@ def upload_backup_to_s3(file_path, bucket, s3_folder_name):
     :param s3_folder_name   :   Name of the folder within the S3 bucket where the file needs to be uploaded.
                                 Even though S3 does not support folder structures, this will help in having
                                 a logical hierarchy.
-    :param backup_path      :   Parent path of the backup file that needs to be deleted.
-
     """
+    action = upload_backup_to_s3.__name__
     s3_client = boto3.client('s3')
     key = s3_folder_name + '/' + 'rc-as-' + str(time.strftime('%d-%m-%Y')) + '.zip'
     try:
-        upload_error = s3_client.upload_file(file_path, bucket, key)
+        error = s3_client.upload_file(file_path, bucket, key)
         print('Backup file successfully uploaded to S3 bucket: {}.'.format(bucket))
         print('--------------------------------------------------------')
         result = s3_client.put_object_tagging(Bucket=bucket, Key=key,
@@ -156,11 +171,13 @@ def upload_backup_to_s3(file_path, bucket, s3_folder_name):
             print("Tags added to S3 key {}.".format(key))
         else:
             raise ObjectTaggingException
-        return upload_error
-    except ObjectTaggingException as error:
-        print('Error while adding tags to the key {}.'.format(key))
+        return error
+    except ObjectTaggingException:
+        fluentd_logger.log_to_fluentd(action, LOGGER_TAG, 'error',
+                                      error='Error while adding tags to the key {}.'.format(key))
     except BaseException as error:
-        print('Error occurred while uploading file to S3 bucket {}.'.format(error))
+        fluentd_logger.log_to_fluentd(action, LOGGER_TAG, 'error',
+                                      error='Error occurred while uploading file to S3 bucket {}.'.format(error))
 
 
 def remove_backup_file(backup_path: str, max_days):
@@ -168,7 +185,7 @@ def remove_backup_file(backup_path: str, max_days):
 
     :param backup_path: The absolute path to the directory that needs to be removed/deleted.
     """
-
+    action = remove_backup_file.__name__
     try:
         if max_days == 0:
             if shutil.rmtree(backup_path) is None:
@@ -200,42 +217,44 @@ def remove_backup_file(backup_path: str, max_days):
         else:
             raise ValueError('max_days should be 0 or 1')
     except FileNotFoundError as unknown_object:
-        print('Given object does not exists - {}'.format(unknown_object))
+        fluentd_logger.log_to_fluentd(action, LOGGER_TAG, 'error',
+                                      error='Error while deleting file. '
+                                            'Given object does not exists - {}'.format(unknown_object))
     except PermissionError as object_name:
-        print('Permission denied to access/remove the object - {}'.format(object_name))
+        fluentd_logger.log_to_fluentd(action, LOGGER_TAG, 'error',
+                                      error='Permission denied to access/remove the object - {}'.format(object_name))
     except BaseException as error:
-        print('An error occurred while removing old backups - {}'.format(error))
+        fluentd_logger.log_to_fluentd(action, LOGGER_TAG, 'error',
+                                      error='An error occurred while removing old backups - {}'.format(error))
 
 
-# Setting backup path and folder name for each day
-args = parse_command_line_arguments()
-config = fetch_environment_variables(args.config_file_path, args.environment)
+def main():
+    # Setting backup path and folder name for each day
+    args = parse_command_line_arguments()
+    config = fetch_environment_variables(args.config_file_path, args.environment)
 
-backup_dir_path = str(config['backup_path']) + str(config['backup_directory_name'])
-monthly_path = backup_dir_path + '/' + time.strftime('%B-%Y').lower()
-daily_path = monthly_path + '/' + 'rc-as-' + str(time.strftime('%d-%m-%Y'))
-s3_folder = time.strftime('%Y') + '/' + time.strftime('%m')
+    backup_dir_path = str(config['backup_path']) + str(config['backup_directory_name'])
+    monthly_path = backup_dir_path + '/' + time.strftime('%B-%Y').lower()
+    daily_path = monthly_path + '/' + 'rc-as-' + str(time.strftime('%d-%m-%Y'))
+    s3_folder = time.strftime('%Y') + '/' + time.strftime('%m')
 
-print('--------------------------------------------------------')
-create_new_directory(backup_dir_path)
+    create_new_directory(backup_dir_path)
 
-print('--------------------------------------------------------')
-create_new_directory(monthly_path)
+    create_new_directory(monthly_path)
 
-print('--------------------------------------------------------')
-create_new_directory(daily_path)
+    create_new_directory(daily_path)
 
-print('--------------------------------------------------------')
-backup_dbs(daily_path)
+    backup_dbs(daily_path)
 
-print('--------------------------------------------------------')
-compress_backup('rc-as-' + str(time.strftime('%d-%m-%Y')), monthly_path)
+    compress_backup('rc-as-' + str(time.strftime('%d-%m-%Y')), monthly_path)
 
-print('--------------------------------------------------------')
-upload_error = upload_backup_to_s3(daily_path + '.zip', config["s3_bucket"], s3_folder)
+    upload_error = upload_backup_to_s3(daily_path + '.zip', config["s3_bucket"], s3_folder)
 
-print('--------------------------------------------------------')
-if upload_error is None:
-    remove_backup_file(monthly_path, args.max_days)
+    if upload_error is None:
+        remove_backup_file(monthly_path, args.max_days)
+        fluentd_logger.log_to_fluentd('database_backup', LOGGER_TAG, status='success',
+                                      message='Database backed up successfully', error=None)
 
-print('--------------------------------------------------------')
+
+if __name__ == "__main__":
+    main()
