@@ -228,33 +228,28 @@ def remove_backup_file(backup_path: str, max_days):
                                       error='An error occurred while removing old backups - {}'.format(error))
 
 
-def main():
-    # Setting backup path and folder name for each day
-    args = parse_command_line_arguments()
-    config = fetch_environment_variables(args.config_file_path, args.environment)
+# Setting backup path and folder name for each day
+args = parse_command_line_arguments()
+config = fetch_environment_variables(args.config_file_path, args.environment)
 
-    backup_dir_path = str(config['backup_path']) + str(config['backup_directory_name'])
-    monthly_path = backup_dir_path + '/' + time.strftime('%B-%Y').lower()
-    daily_path = monthly_path + '/' + 'rc-as-' + str(time.strftime('%d-%m-%Y'))
-    s3_folder = time.strftime('%Y') + '/' + time.strftime('%m')
+backup_dir_path = str(config['backup_path']) + str(config['backup_directory_name'])
+monthly_path = backup_dir_path + '/' + time.strftime('%B-%Y').lower()
+daily_path = monthly_path + '/' + 'rc-as-' + str(time.strftime('%d-%m-%Y'))
+s3_folder = time.strftime('%Y') + '/' + time.strftime('%m')
 
-    create_new_directory(backup_dir_path)
+create_new_directory(backup_dir_path)
 
-    create_new_directory(monthly_path)
+create_new_directory(monthly_path)
 
-    create_new_directory(daily_path)
+create_new_directory(daily_path)
 
-    backup_dbs(daily_path)
+backup_dbs(daily_path)
 
-    compress_backup('rc-as-' + str(time.strftime('%d-%m-%Y')), monthly_path)
+compress_backup('rc-as-' + str(time.strftime('%d-%m-%Y')), monthly_path)
 
-    upload_error = upload_backup_to_s3(daily_path + '.zip', config["s3_bucket"], s3_folder)
+upload_error = upload_backup_to_s3(daily_path + '.zip', config["s3_bucket"], s3_folder)
 
-    if upload_error is None:
-        remove_backup_file(monthly_path, args.max_days)
-        fluentd_logger.log_to_fluentd('database_backup', LOGGER_TAG, status='success',
-                                      message='Database backed up successfully', error=None)
-
-
-if __name__ == "__main__":
-    main()
+if upload_error is None:
+    remove_backup_file(monthly_path, args.max_days)
+    fluentd_logger.log_to_fluentd('database_backup', LOGGER_TAG, status='success',
+                                  message='Database backed up successfully', error=None)
