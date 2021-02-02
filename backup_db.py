@@ -249,7 +249,8 @@ compress_backup('rc-as-' + str(time.strftime('%d-%m-%Y')), monthly_path)
 
 upload_error = upload_backup_to_s3(daily_path + '.zip', config["s3_bucket"], s3_folder)
 
+
 if upload_error is None:
     remove_backup_file(monthly_path, args.max_days)
-    fluentd_logger.log_to_fluentd('database_backup', LOGGER_TAG, status='success',
+    fluentd_logger.log_to_fluentd(LOGGER_TAG, 'Database Backup', status='success',
                                   message='Database backed up successfully', error=None)
