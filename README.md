@@ -37,5 +37,5 @@ While starting the script, following arguments need to be passed in the command 
 **Required arguments*
 
 ### Starting the script:
-    python3 backup_db.py --username=admin --password=admin_password --tags={"Key_1":"Value_1", "Key_2":"Value_2"} 
+    python3 backup_db.py --username=admin --password=admin_password <optional_arguments> 
     
