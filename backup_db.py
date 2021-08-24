@@ -91,7 +91,9 @@ def fetch_all_db_names():
 def backup_dbs(backup_path):
     action = backup_dbs.__name__
     try:
-        print("Starting database backup...")
+        start_time = datetime.datetime.now()
+        print("Starting database backup at {}...".format(start_time.strftime('%m-%d-%Y %H:%M:%S')))
+
         all_dbs = fetch_all_db_names()
 
         # Backup all DBs
@@ -114,6 +116,11 @@ def backup_dbs(backup_path):
             print('--------------------------------------------------------')
     except Exception as exception:
         fluentd_logger.log_to_fluentd(action, LOGGER_TAG, 'error', error='Exception occurred:{}'.format(exception))
+    finally:
+        end_time = datetime.datetime.now()
+        print("DB Backup process ended at {}".format(end_time.strftime('%m-%d-%Y %H:%M:%S')))
+        print("Time taken: {}".format(end_time - start_time))
+        print('--------------------------------------------------------')
 
 
 def compress_backup(file_name, base_path):

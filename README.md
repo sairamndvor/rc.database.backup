@@ -27,9 +27,15 @@ While starting the script, following arguments need to be passed in the command 
 * **--password***   :   Password for the MySQL user.
 * **--interval**    :   The interval tag that needs to the added to the backup file. Default value for interval is 
                         "Daily".
+* **--environment** :   The name of the environment in which to take the backup from. 
+                        Allowed values are _development_, _rc_uat_ and _as_prod_. Default value: development.
+* **--config_file_path**:   The path where to look for the configuration files. 
+                            By default, it points to _./config/configuration.json_.
+                            Useful while scheduling the script via cronjobs.
+* **--max_days**        :   Number of days to keep the backup in the server. Default value: 0. 
 
 **Required arguments*
 
 ### Starting the script:
-    python3 backup_db.py --username=admin --password=admin_password --tags={"Key_1":"Value_1", "Key_2":"Value_2"} 
+    python3 backup_db.py --username=admin --password=admin_password <optional_arguments> 
     
